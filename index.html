@@ -10,23 +10,20 @@
 </head>
 <body>
   <div id="splash" class="splash">
-    <div class="splash-logo">♟</div>
+    <img src="icon.png" alt="Chess Icon" class="splash-icon" />
     <div class="splash-title">Free.ChessGame</div>
     <div class="splash-bar"><div class="splash-progress"></div></div>
+    <div class="dev-sign">⚡ Developed by <b>admin-localmap</b></div>
   </div>
 
-  <!-- HOME DASHBOARD -->
   <div id="view-home" class="screen">
     <header class="home-header">
       <div class="user-pill" onclick="openProfile()">
-        <span id="hdr-avatar">😎</span>
-        <span id="hdr-username">BLUND3R_PRO</span>
-        <span class="streak-badge">🔥 <span id="hdr-streak">1</span></span>
+        <span id="hdr-avatar">😎</span><span id="hdr-username">BLUND3R_PRO</span><span>🔥<b id="hdr-streak">1</b></span>
       </div>
       <div class="home-brand">♟ Free.Chess</div>
       <div class="level-badge" onclick="openProfile()">Lvl <span id="hdr-level">1</span></div>
     </header>
-
     <div class="scroll-area">
       <div class="card puzzle-hero" onclick="goTab('puzzles')">
         <div>
@@ -36,144 +33,47 @@
         </div>
         <button class="btn-green-sm">Solve!</button>
       </div>
-
-      <div class="section-hdr">
-        <span>Your Games <span id="games-count" class="pill-count">0</span></span>
-        <span class="link-muted" onclick="openHistory()">View All</span>
-      </div>
+      <div class="section-hdr"><span>Your Games <span id="games-count" class="pill-count">0</span></span><span class="link-muted" onclick="openHistory()">View All</span></div>
       <div class="card game-preview-card" onclick="openHistory()">
         <div class="mini-board-icon">♟</div>
-        <div class="game-meta">
-          <div id="last-game-title" class="bold">No games played yet</div>
-          <div id="last-game-sub" class="muted">Tap Play below to start your first match</div>
-        </div>
+        <div class="game-meta"><div id="last-game-title" class="bold">No games yet</div><div id="last-game-sub" class="muted">Play a match to unlock Review</div></div>
         <span class="review-tag">Review ›</span>
       </div>
-
-      <div class="section-hdr">
-        <span>Ratings</span>
-        <span class="link-muted" onclick="openProfile()">Stats</span>
-      </div>
+      <div class="section-hdr"><span>Ratings</span><span class="link-muted" onclick="openProfile()">Edit Profile</span></div>
       <div class="ratings-grid">
-        <div class="rating-box" onclick="startMatch('play', 1)">
-          <div class="r-icon">☀️</div>
-          <div id="rate-daily" class="r-num">750</div>
-          <div class="r-lbl">Bot Easy</div>
-        </div>
-        <div class="rating-box" onclick="startMatch('play', 2)">
-          <div class="r-icon">⏱️</div>
-          <div id="rate-rapid" class="r-num">800</div>
-          <div class="r-lbl">Rapid</div>
-        </div>
-        <div class="rating-box" onclick="startMatch('pass', 2)">
-          <div class="r-icon">⚡</div>
-          <div id="rate-blitz" class="r-num">650</div>
-          <div class="r-lbl">2 Player</div>
-        </div>
+        <div class="rating-box" onclick="startMatch('play', 1)"><div class="r-icon">☀️</div><div id="rate-daily" class="r-num">750</div><div class="r-lbl">Bot Easy</div></div>
+        <div class="rating-box" onclick="startMatch('play', 2)"><div class="r-icon">⏱️</div><div id="rate-rapid" class="r-num">800</div><div class="r-lbl">Rapid</div></div>
+        <div class="rating-box" onclick="startMatch('pass', 2)"><div class="r-icon">⚡</div><div id="rate-blitz" class="r-num">650</div><div class="r-lbl">2 Player</div></div>
       </div>
-
       <button class="btn-play-big" onclick="startMatch('play', 2)">Play</button>
     </div>
   </div>
 
-  <!-- GAME BOARD VIEW -->
   <div id="view-game" class="screen hidden">
     <header class="game-topbar">
       <button class="icon-btn" onclick="goTab('home')">←</button>
       <div id="game-mode-title" class="mode-title">♟ Play vs Bot</div>
-      <select id="difficulty" class="mini-select" onchange="changeDifficulty()">
-        <option value="1">400</option>
-        <option value="2" selected>1000</option>
-        <option value="3">1600</option>
-      </select>
+      <select id="difficulty" class="mini-select" onchange="changeDifficulty()"><option value="1">400</option><option value="2" selected>1000</option><option value="3">1600</option></select>
     </header>
-
     <div class="game-area">
-      <div class="player-row">
-        <div class="p-left">
-          <div class="p-avatar">🤖</div>
-          <div>
-            <div id="top-name" class="p-name">Opponent</div>
-            <div id="captured-top" class="cap-row"></div>
-          </div>
-        </div>
-        <div id="clock-b" class="clock">10:00</div>
-      </div>
-
-      <div class="board-container">
-        <div class="eval-bar">
-          <div id="eval-fill" class="eval-fill" style="height: 50%;"></div>
-          <span id="eval-text" class="eval-text">0.0</span>
-        </div>
-        <div id="board" class="board"></div>
-      </div>
-
-      <div class="player-row">
-        <div class="p-left">
-          <div id="bottom-avatar" class="p-avatar">😎</div>
-          <div>
-            <div id="bottom-name" class="p-name">BLUND3R_PRO</div>
-            <div id="captured-bottom" class="cap-row"></div>
-          </div>
-        </div>
-        <div id="clock-w" class="clock active-clock">10:00</div>
-      </div>
-
+      <div class="player-row"><div class="p-left"><div class="p-avatar">🤖</div><div><div id="top-name" class="p-name">Opponent</div><div id="captured-top" class="cap-row"></div></div></div><div id="clock-b" class="clock">10:00</div></div>
+      <div class="board-container"><div class="eval-bar"><div id="eval-fill" class="eval-fill" style="height:50%;"></div><span id="eval-text" class="eval-text">0.0</span></div><div id="board" class="board"></div></div>
+      <div class="player-row"><div class="p-left"><div id="bottom-avatar" class="p-avatar">😎</div><div><div id="bottom-name" class="p-name">BLUND3R_PRO</div><div id="captured-bottom" class="cap-row"></div></div></div><div id="clock-w" class="clock active-clock">10:00</div></div>
       <div id="status" class="status-strip">White to move</div>
       <div id="move-list" class="move-strip"></div>
     </div>
-
     <div id="game-footer" class="game-footer">
       <button class="foot-btn" onclick="resetGame()"><span>☰</span>New</button>
       <button class="foot-btn" onclick="stepHistory(-1)"><span>‹</span>Back</button>
       <button class="foot-btn" onclick="stepHistory(1)"><span>›</span>Forward</button>
       <button class="foot-btn" onclick="flipBoard()"><span>⇅</span>Flip</button>
     </div>
-
-    <div id="puzzle-footer" class="game-footer hidden">
-      <button class="foot-btn" onclick="showPuzzleHint()"><span>💡</span>Hint</button>
-      <button class="foot-btn green-txt" onclick="loadNextPuzzle()"><span>▶</span>Next Puzzle</button>
-    </div>
+    <div id="puzzle-footer" class="game-footer hidden"><button class="foot-btn" onclick="showPuzzleHint()"><span>💡</span>Hint</button><button class="foot-btn green-txt" onclick="loadNextPuzzle()"><span>▶</span>Next Puzzle</button></div>
   </div>
 
-  <!-- CHECKMATE / GAME OVER POPUP -->
-  <div id="gameover-modal" class="modal hidden" onclick="closeGameOver(event)">
-    <div class="modal-card pop-anim" style="text-align:center;" onclick="event.stopPropagation()">
-      <div style="display:flex; justify-content:flex-end;">
-        <button class="icon-btn" onclick="closeGameOver()">✕</button>
-      </div>
-      <div class="trophy-icon">👑</div>
-      <h2 id="go-title" style="margin:4px 0; font-size:1.45rem;">White Won</h2>
-      <div id="go-sub" class="muted" style="margin-bottom:16px;">by Checkmate</div>
-      <button class="btn-play-big" style="margin-bottom:10px;" onclick="reviewLastGame()">Game Review</button>
-      <div style="display:flex; gap:8px;">
-        <button class="foot-btn modal-act" onclick="closeGameOver(); resetGame();">Rematch</button>
-        <button class="foot-btn modal-act" onclick="closeGameOver(); goTab('home');">Home</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- PROFILE & HISTORY MODAL -->
-  <div id="modal-overlay" class="modal hidden" onclick="closeModal(event)">
-    <div class="modal-card pop-anim" onclick="event.stopPropagation()">
-      <div class="modal-hdr">
-        <span id="modal-title" class="bold">Player Profile</span>
-        <button class="icon-btn" onclick="closeModal()">✕</button>
-      </div>
-      <div id="modal-body" class="modal-body"></div>
-    </div>
-  </div>
-
-  <nav id="bottom-nav" class="bottom-nav">
-    <button class="nav-item active" data-tab="home" onclick="goTab('home')"><span>♟</span>Home</button>
-    <button class="nav-item" data-tab="puzzles" onclick="goTab('puzzles')"><span>🧩</span>Puzzles</button>
-    <button class="nav-item" data-tab="pass" onclick="goTab('pass')"><span>👥</span>2 Player</button>
-    <button class="nav-item" data-tab="history" onclick="openHistory()"><span>🔍</span>Review</button>
-    <button class="nav-item" data-tab="profile" onclick="openProfile()"><span>👤</span>Profile</button>
-  </nav>
-
-  <script src="engine.js"></script>
-  <script src="sound.js"></script>
-  <script src="app.js"></script>
+  <div id="gameover-modal" class="modal hidden" onclick="closeGameOver(event)"><div class="modal-card pop-anim" style="text-align:center;" onclick="event.stopPropagation()"><div style="display:flex;justify-content:flex-end;"><button class="icon-btn" onclick="closeGameOver()">✕</button></div><div class="trophy-icon">🏆</div><h2 id="go-title" style="margin:4px 0;">White Won</h2><div id="go-sub" class="muted" style="margin-bottom:14px;">by Checkmate</div><button class="btn-play-big" style="margin-bottom:10px;" onclick="reviewLastGame()">Game Review</button><div style="display:flex;gap:8px;"><button class="foot-btn modal-act" onclick="closeGameOver();resetGame();">Rematch</button><button class="foot-btn modal-act" onclick="closeGameOver();goTab('home');">Home</button></div></div></div>
+  <div id="modal-overlay" class="modal hidden" onclick="closeModal(event)"><div class="modal-card pop-anim" onclick="event.stopPropagation()"><div class="modal-hdr"><span id="modal-title" class="bold">Profile</span><button class="icon-btn" onclick="closeModal()">✕</button></div><div id="modal-body" class="modal-body"></div></div></div>
+  <nav id="bottom-nav" class="bottom-nav"><button class="nav-item active" data-tab="home" onclick="goTab('home')"><span>♟</span>Home</button><button class="nav-item" data-tab="puzzles" onclick="goTab('puzzles')"><span>🧩</span>Puzzles</button><button class="nav-item" data-tab="pass" onclick="goTab('pass')"><span>👥</span>2 Player</button><button class="nav-item" data-tab="history" onclick="openHistory()"><span>🔍</span>Review</button><button class="nav-item" data-tab="profile" onclick="openProfile()"><span>👤</span>Profile</button></nav>
+  <script src="engine.js"></script><script src="sound.js"></script><script src="app.js"></script>
 </body>
 </html>
