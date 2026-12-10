@@ -19,19 +19,17 @@
   </header>
 
   <main class="container">
-    <!-- Opponent Bar -->
     <div class="player-bar">
       <div class="player-info">
         <span class="avatar">🤖</span>
         <div>
-          <div id="top-name" class="player-name">StockBot (Medium)</div>
+          <div id="top-name" class="player-name">Bot: Medium (1000)</div>
           <div id="captured-top" class="captured"></div>
         </div>
       </div>
       <div id="clock-b" class="clock">10:00</div>
     </div>
 
-    <!-- Board + Evaluation Bar -->
     <div class="board-wrap">
       <div class="eval-bar" title="Position Evaluation">
         <div id="eval-fill" class="eval-fill" style="height: 50%;"></div>
@@ -40,7 +38,6 @@
       <div id="board" class="board"></div>
     </div>
 
-    <!-- User Bar -->
     <div class="player-bar">
       <div class="player-info">
         <span class="avatar">😎</span>
@@ -52,11 +49,9 @@
       <div id="clock-w" class="clock active-clock">10:00</div>
     </div>
 
-    <!-- Status & Move History -->
     <div id="status" class="status-banner">Your turn — Tap a piece to move</div>
     <div id="move-list" class="move-list"></div>
 
-    <!-- Controls -->
     <div id="play-controls" class="controls">
       <select id="difficulty" onchange="changeDifficulty()">
         <option value="1">Bot: Easy (400)</option>
@@ -75,6 +70,7 @@
   </main>
 
   <script src="engine.js"></script>
+  <script src="sound.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
