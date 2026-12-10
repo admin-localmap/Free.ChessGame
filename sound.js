@@ -103,3 +103,37 @@ function openHistory() {
 function closeModal(e) { if (!e || e.target.id === 'modal-overlay') document.getElementById('modal-overlay').classList.add('hidden'); }
 function closeGameOver(e) { if (!e || e.target.id === 'gameover-modal') document.getElementById('gameover-modal').classList.add('hidden'); }
 function reviewLastGame() { closeGameOver(); if (profile.games.length) startReview(0); }
+
+function loadNextPuzzle(keep = false) {
+  if (!keep) puzzleIdx = (puzzleIdx + 1) % PUZZLES.length;
+  const p = PUZZLES.at(puzzleIdx); engine.loadFEN(p.fen);
+  selected = null; validTargets = new Array(); lastMove = null; flipped = false;
+  document.getElementById('top-name').textContent = `Puzzle #${puzzleIdx + 1}`; render(); statusEl.textContent = p.desc;
+}
+
+function showPuzzleHint() {
+  const parts = PUZZLES.at(puzzleIdx).sol.split(',').map(Number);
+  selected = { r: parts.at(0), c: parts.at(1) };
+  validTargets = engine.legalMoves().filter(m => m.fr === selected.r && m.fc === selected.c);
+  render(); statusEl.textContent = '💡 Hint: Move the highlighted piece!';
+}
+
+function stepHistory(dir) {
+  if (mode === 'review') {
+    reviewStep = Math.max(0, Math.min(reviewMoves.length - 1, reviewStep + dir));
+    engine.board = engine.cloneBoard(reviewMoves.at(reviewStep));
+    const ev = (engine.evaluate() / 100).toFixed(1);
+    statusEl.textContent = `Move ${reviewStep}/${reviewMoves.length - 1} • Eval: ${ev > 0 ? '+' + ev : ev}`;
+    render(); return;
+  }
+  if (dir === -1) { engine.undo(); if (mode === 'play') engine.undo(); selected = null; validTargets = new Array(); lastMove = null; render(); }
+}
+
+function startReview(idx) {
+  closeModal(); const g = profile.games.at(idx); if (!g?.historyMoves?.length) return;
+  mode = 'review'; reviewMoves = g.historyMoves; reviewStep = 0;
+  document.getElementById('view-home').classList.add('hidden'); document.getElementById('view-game').classList.remove('hidden');
+  document.getElementById('game-mode-title').textContent = '🔍 Game Review';
+  document.getElementById('game-footer').classList.remove('hidden'); document.getElementById('puzzle-footer').classList.add('hidden');
+  engine.board = engine.cloneBoard(reviewMoves.at(0)); render(); statusEl.textContent = 'Tap Back / Forward below to analyze moves';
+}
