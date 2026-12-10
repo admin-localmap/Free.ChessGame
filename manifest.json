@@ -1,9 +1,10 @@
 {
-  "name": "Free.ChessGame",
-  "short_name": "ChessGame",
-  "start_url": "/Free.ChessGame/",
-  "scope": "/Free.ChessGame/",
+  "name": "Chess - admin-localmap",
+  "short_name": "Chess",
+  "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#262421",
   "theme_color": "#262421",
   "icons": [
