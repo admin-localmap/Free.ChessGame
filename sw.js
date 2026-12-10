@@ -1,9 +1,10 @@
-const CACHE_NAME = 'chess-pwa-v3';
+const CACHE_NAME = 'chess-pwa-v4';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './engine.js',
+  './sound.js',
   './app.js',
   './manifest.json'
 ];
