@@ -3,192 +3,78 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#1e1e1e" />
-  <title>Free.ChessGame</title>
+  <meta name="theme-color" content="#262421" />
+  <title>Free.ChessGame — Play & Analyze</title>
   <link rel="manifest" href="manifest.json" />
-  <style>
-    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
-    body {
-      margin: 0;
-      background: #1e1e1e;
-      color: #fff;
-      font-family: system-ui, -apple-system, sans-serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-    }
-    h2 { margin: 8px 0; font-size: 1.3rem; }
-    #board {
-      display: grid;
-      grid-template-columns: repeat(8, 1fr);
-      width: 92vw;
-      max-width: 400px;
-      aspect-ratio: 1 / 1;
-      border: 3px solid #444;
-      border-radius: 4px;
-      overflow: hidden;
-    }
-    .sq {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: clamp(28px, 8.5vw, 42px);
-      cursor: pointer;
-      position: relative;
-    }
-    .light { background: #eeeed2; }
-    .dark { background: #769656; }
-    .selected { background: #f6f669 !important; }
-    .hint::after {
-      content: '';
-      width: 28%;
-      height: 28%;
-      background: rgba(0, 0, 0, 0.25);
-      border-radius: 50%;
-      position: absolute;
-    }
-    .piece-w { color: #ffffff; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
-    .piece-b { color: #111111; text-shadow: 0 1px 1px rgba(255,255,255,0.4); }
-    #status { margin: 14px 0; font-size: 1.05rem; color: #a3e635; font-weight: 600; }
-    .controls { display: flex; gap: 12px; }
-    button {
-      padding: 10px 18px;
-      font-size: 1rem;
-      border: none;
-      border-radius: 6px;
-      background: #3b82f6;
-      color: white;
-      font-weight: 600;
-    }
-    button:active { opacity: 0.8; }
-  </style>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <h2>Free.ChessGame</h2>
-  <div id="board"></div>
-  <div id="status">Your turn (White)</div>
-  <div class="controls">
-    <button onclick="resetGame()">New Game</button>
-    <button onclick="undoMove()">Undo</button>
-  </div>
+  <header class="topbar">
+    <div class="brand">♟ Free.ChessGame</div>
+    <nav class="tabs">
+      <button class="tab active" data-mode="play" onclick="switchMode('play')">Play Bot</button>
+      <button class="tab" data-mode="pass" onclick="switchMode('pass')">2 Player</button>
+      <button class="tab" data-mode="puzzle" onclick="switchMode('puzzle')">Puzzles</button>
+    </nav>
+  </header>
 
-  <script src="https://cloudflare.com"></script>
-  <script>
-    const game = new Chess();
-    const boardEl = document.getElementById('board');
-    const statusEl = document.getElementById('status');
-    let selectedSq = null;
+  <main class="container">
+    <!-- Opponent Bar -->
+    <div class="player-bar">
+      <div class="player-info">
+        <span class="avatar">🤖</span>
+        <div>
+          <div id="top-name" class="player-name">StockBot (Medium)</div>
+          <div id="captured-top" class="captured"></div>
+        </div>
+      </div>
+      <div id="clock-b" class="clock">10:00</div>
+    </div>
 
-    const icons = {
-      w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
-      b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
-    };
-    const values = { p: 10, n: 30, b: 30, r: 50, q: 90, k: 900 };
+    <!-- Board + Evaluation Bar -->
+    <div class="board-wrap">
+      <div class="eval-bar" title="Position Evaluation">
+        <div id="eval-fill" class="eval-fill" style="height: 50%;"></div>
+        <span id="eval-text" class="eval-text">0.0</span>
+      </div>
+      <div id="board" class="board"></div>
+    </div>
 
-    function renderBoard() {
-      boardEl.innerHTML = '';
-      const position = game.board();
-      const legalTargets = selectedSq
-        ? game.moves({ square: selectedSq, verbose: true }).map(m => m.to)
-        : [];
+    <!-- User Bar -->
+    <div class="player-bar">
+      <div class="player-info">
+        <span class="avatar">😎</span>
+        <div>
+          <div id="bottom-name" class="player-name">You (White)</div>
+          <div id="captured-bottom" class="captured"></div>
+        </div>
+      </div>
+      <div id="clock-w" class="clock active-clock">10:00</div>
+    </div>
 
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          const sqName = String.fromCharCode(97 + c) + (8 - r);
-          const sqDiv = document.createElement('div');
-          sqDiv.className = 'sq ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
+    <!-- Status & Move History -->
+    <div id="status" class="status-banner">Your turn — Tap a piece to move</div>
+    <div id="move-list" class="move-list"></div>
 
-          if (sqName === selectedSq) sqDiv.classList.add('selected');
-          if (legalTargets.includes(sqName)) sqDiv.classList.add('hint');
+    <!-- Controls -->
+    <div id="play-controls" class="controls">
+      <select id="difficulty" onchange="changeDifficulty()">
+        <option value="1">Bot: Easy (400)</option>
+        <option value="2" selected>Bot: Medium (1000)</option>
+        <option value="3">Bot: Hard (1600)</option>
+      </select>
+      <button class="btn primary" onclick="resetGame()">New Game</button>
+      <button class="btn" onclick="undoMove()">Undo</button>
+      <button class="btn" onclick="flipBoard()">Flip</button>
+    </div>
 
-          const piece = position[r][c];
-          if (piece) {
-            const span = document.createElement('span');
-            span.className = piece.color === 'w' ? 'piece-w' : 'piece-b';
-            span.textContent = icons[piece.color][piece.type];
-            sqDiv.appendChild(span);
-          }
+    <div id="puzzle-controls" class="controls hidden">
+      <button class="btn primary" onclick="loadNextPuzzle()">Next Puzzle</button>
+      <button class="btn" onclick="showPuzzleHint()">Hint</button>
+    </div>
+  </main>
 
-          sqDiv.onclick = () => onSquareClick(sqName);
-          boardEl.appendChild(sqDiv);
-        }
-      }
-      updateStatus();
-    }
-
-    function onSquareClick(sq) {
-      if (game.game_over() || game.turn() !== 'w') return;
-
-      if (selectedSq) {
-        const move = game.move({ from: selectedSq, to: sq, promotion: 'q' });
-        if (move) {
-          selectedSq = null;
-          renderBoard();
-          setTimeout(makeBotMove, 250);
-          return;
-        }
-      }
-
-      const clickedPiece = game.get(sq);
-      if (clickedPiece && clickedPiece.color === 'w') {
-        selectedSq = selectedSq === sq ? null : sq;
-      } else {
-        selectedSq = null;
-      }
-      renderBoard();
-    }
-
-    function makeBotMove() {
-      const moves = game.moves();
-      if (!moves.length) return;
-      let bestMove = moves[0];
-      let bestScore = Infinity;
-
-      for (const m of moves) {
-        game.move(m);
-        let score = 0;
-        game.board().forEach(row => row.forEach(p => {
-          if (p) score += (p.color === 'w' ? 1 : -1) * values[p.type];
-        }));
-        game.undo();
-        if (score < bestScore) {
-          bestScore = score;
-          bestMove = m;
-        }
-      }
-      game.move(bestMove);
-      renderBoard();
-    }
-
-    function updateStatus() {
-      if (game.in_checkmate()) statusEl.textContent = 'Checkmate! Game Over';
-      else if (game.in_draw()) statusEl.textContent = 'Draw! Game Over';
-      else {
-        const who = game.turn() === 'w' ? 'Your turn (White)' : 'Bot thinking...';
-        statusEl.textContent = who + (game.in_check() ? ' — Check!' : '');
-      }
-    }
-
-    function resetGame() {
-      game.reset();
-      selectedSq = null;
-      renderBoard();
-    }
-
-    function undoMove() {
-      game.undo();
-      game.undo();
-      selectedSq = null;
-      renderBoard();
-    }
-
-    renderBoard();
-
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
-    }
-  </script>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
