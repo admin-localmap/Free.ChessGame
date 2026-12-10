@@ -1,228 +1,392 @@
-const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+const ChessEngine = (() => {
+  const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-class ChessEngine {
-  constructor() { this.reset(); }
+  const PUZZLES = [
+    { fen: '6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1', sol: 'e1e8', rating: 820 },
+    { fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', sol: 'h5f7', rating: 860 },
+    { fen: '6k1/5p2/5N2/8/8/8/6PP/6K1 w - - 0 1', sol: 'g2g3', rating: 910 },
+    { fen: 'r4rk1/ppp2ppp/8/4N3/8/8/PPP2PPP/R3K2R w KQ - 0 1', sol: 'e1g1', rating: 940 }
+  ];
 
-  reset() {
-    const back = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
-    this.board = Array.from({ length: 8 }, () => Array(8).fill(null));
-    for (let c = 0; c < 8; c++) {
-      this.board[0][c] = { c: 'b', t: back[c] };
-      this.board[1][c] = { c: 'b', t: 'p' };
-      this.board[6][c] = { c: 'w', t: 'p' };
-      this.board[7][c] = { c: 'w', t: back[c] };
-    }
-    this.turn = 'w';
-    this.castling = { wK: true, wQ: true, bK: true, bQ: true };
-    this.history = [];
-    this.pgn = [];
+  const isW = (p) => Boolean(p && p === p.toUpperCase());
+  const sameSide = (a, b) => Boolean(a && b && isW(a) === isW(b));
+  const inBounds = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+  const toAlg = (sq) => 'abcdefgh'[sq % 8] + (8 - Math.floor(sq / 8));
+
+  function algToSq(str) {
+    if (!str || str.length < 2) return -1;
+    const c = 'abcdefgh'.indexOf(str[0]);
+    const r = 8 - Number(str[1]);
+    return inBounds(r, c) ? r * 8 + c : -1;
   }
 
-  loadFEN(fen) {
-    const [rows, turn] = fen.split(' ');
-    this.board = Array.from({ length: 8 }, () => Array(8).fill(null));
-    rows.split('/').forEach((rowStr, r) => {
-      let c = 0;
-      for (const ch of rowStr) {
-        if (/\d/.test(ch)) c += parseInt(ch, 10);
-        else this.board[r][c++] = { c: ch === ch.toUpperCase() ? 'w' : 'b', t: ch.toLowerCase() };
+  function parseFen(fen) {
+    const parts = fen.trim().split(/\s+/);
+    const board = new Array(64).fill(null);
+    let idx = 0;
+
+    for (const ch of parts[0]) {
+      if (ch === '/') continue;
+      if (ch >= '1' && ch <= '8') {
+        idx += Number(ch);
+      } else {
+        board[idx] = ch;
+        idx += 1;
       }
-    });
-    this.turn = turn || 'w';
-    this.castling = { wK: false, wQ: false, bK: false, bQ: false };
-    this.history = [];
-    this.pgn = [];
+    }
+
+    return {
+      board,
+      turn: parts[1] === 'b' ? 'b' : 'w',
+      castling: parts[2] || '-',
+      ep: parts[3] && parts[3] !== '-' ? algToSq(parts[3]) : -1,
+      halfmove: Number(parts[4] || 0),
+      fullmove: Number(parts[5] || 1)
+    };
   }
 
-  inBounds(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
-  cloneBoard(b) { return b.map(row => row.map(p => (p ? { ...p } : null))); }
+  function cloneState(st) {
+    return {
+      board: st.board.slice(),
+      turn: st.turn,
+      castling: st.castling,
+      ep: st.ep,
+      halfmove: st.halfmove,
+      fullmove: st.fullmove
+    };
+  }
 
-  getPseudoMoves(b, r, c, cst, skipCastle = false) {
-    const p = b[r][c];
-    if (!p) return [];
-    const moves = [];
-    const enemy = p.c === 'w' ? 'b' : 'w';
+  function findKing(board, white) {
+    return board.indexOf(white ? 'K' : 'k');
+  }
 
-    const push = (tr, tc, extra = {}) => {
-      if (!this.inBounds(tr, tc)) return false;
-      const target = b[tr][tc];
-      if (!target) { moves.push({ fr: r, fc: c, tr, tc, ...extra }); return true; }
-      if (target.c === enemy) moves.push({ fr: r, fc: c, tr, tc, captured: target.t, ...extra });
-      return false;
+  function rawAttacks(st, r, c) {
+    const p = st.board[r * 8 + c];
+    const out = [];
+    if (!p) return out;
+    const white = isW(p);
+    const t = p.toLowerCase();
+
+    const pushRay = (dr, dc) => {
+      let nr = r + dr;
+      let nc = c + dc;
+      while (inBounds(nr, nc)) {
+        const target = st.board[nr * 8 + nc];
+        if (sameSide(p, target)) break;
+        out.push({ from: r * 8 + c, to: nr * 8 + nc, cap: Boolean(target) });
+        if (target) break;
+        nr += dr;
+        nc += dc;
+      }
     };
 
-    if (p.t === 'p') {
-      const dir = p.c === 'w' ? -1 : 1;
-      const start = p.c === 'w' ? 6 : 1;
-      const prom = p.c === 'w' ? 0 : 7;
-      if (this.inBounds(r + dir, c) && !b[r + dir][c]) {
-        moves.push({ fr: r, fc: c, tr: r + dir, tc: c, prom: r + dir === prom });
-        if (r === start && !b[r + 2 * dir][c]) moves.push({ fr: r, fc: c, tr: r + 2 * dir, tc: c });
-      }
+    if (t === 'p') {
+      const dir = white ? -1 : 1;
       for (const dc of [-1, 1]) {
-        if (this.inBounds(r + dir, c + dc) && b[r + dir][c + dc]?.c === enemy) {
-          moves.push({ fr: r, fc: c, tr: r + dir, tc: c + dc, captured: b[r + dir][c + dc].t, prom: r + dir === prom });
-        }
-      }
-    } else if (p.t === 'n') {
-      for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) push(r + dr, c + dc);
-    } else if (p.t === 'k') {
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) if (dr || dc) push(r + dr, c + dc);
-      }
-      if (!skipCastle && !this.isInCheck(b, p.c)) {
-        const row = p.c === 'w' ? 7 : 0;
-        if (r === row && c === 4) {
-          if (cst[p.c + 'K'] && !b[row][5] && !b[row][6] && !this.isAttacked(b, row, 5, enemy) && !this.isAttacked(b, row, 6, enemy)) {
-            moves.push({ fr: row, fc: 4, tr: row, tc: 6, castle: 'K' });
-          }
-          if (cst[p.c + 'Q'] && !b[row][3] && !b[row][2] && !b[row][1] && !this.isAttacked(b, row, 3, enemy) && !this.isAttacked(b, row, 2, enemy)) {
-            moves.push({ fr: row, fc: 4, tr: row, tc: 2, castle: 'Q' });
+        const nr = r + dir;
+        const nc = c + dc;
+        if (inBounds(nr, nc)) {
+          const to = nr * 8 + nc;
+          const tgt = st.board[to];
+          if (tgt && isW(tgt) !== white) {
+            out.push({ from: r * 8 + c, to, cap: true, ep: false });
+          } else if (to === st.ep) {
+            out.push({ from: r * 8 + c, to, cap: true, ep: true });
           }
         }
       }
-    } else {
-      const dirs = [];
-      if (p.t === 'r' || p.t === 'q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
-      if (p.t === 'b' || p.t === 'q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
-      for (const [dr, dc] of dirs) {
-        let tr = r + dr, tc = c + dc;
-        while (push(tr, tc)) { tr += dr; tc += dc; }
+    } else if (t === 'n') {
+      for (const [dr, dc] of [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]]) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (inBounds(nr, nc) && !sameSide(p, st.board[nr * 8 + nc])) {
+          out.push({ from: r * 8 + c, to: nr * 8 + nc, cap: Boolean(st.board[nr * 8 + nc]) });
+        }
+      }
+    } else if (t === 'b') {
+      for (const [dr, dc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) pushRay(dr, dc);
+    } else if (t === 'r') {
+      for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pushRay(dr, dc);
+    } else if (t === 'q') {
+      for (const [dr, dc] of [[-1, -1], [-1, 1], [1, -1], [1, 1], [-1, 0], [1, 0], [0, -1], [0, 1]]) pushRay(dr, dc);
+    } else if (t === 'k') {
+      for (const [dr, dc] of [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]]) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (inBounds(nr, nc) && !sameSide(p, st.board[nr * 8 + nc])) {
+          out.push({ from: r * 8 + c, to: nr * 8 + nc, cap: Boolean(st.board[nr * 8 + nc]) });
+        }
       }
     }
-    return moves;
+
+    return out;
   }
 
-  isAttacked(b, r, c, byColor) {
-    for (let i = 0; i < 8; i++) {
-      for (let j = 0; j < 8; j++) {
-        if (b[i][j]?.c === byColor && this.getPseudoMoves(b, i, j, {}, true).some(m => m.tr === r && m.tc === c)) return true;
+  function isAttacked(st, sq, byWhite) {
+    for (let i = 0; i < 64; i += 1) {
+      const p = st.board[i];
+      if (!p || isW(p) !== byWhite) continue;
+      if (rawAttacks(st, Math.floor(i / 8), i % 8).some((m) => m.to === sq)) {
+        return true;
       }
     }
     return false;
   }
 
-  findKing(b, color) {
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) if (b[r][c]?.c === color && b[r][c]?.t === 'k') return { r, c };
-    }
-    return null;
+  function inCheck(st, white) {
+    const kSq = findKing(st.board, white);
+    return kSq >= 0 && isAttacked(st, kSq, !white);
   }
 
-  isInCheck(b, color) {
-    const k = this.findKing(b, color);
-    return k ? this.isAttacked(b, k.r, k.c, color === 'w' ? 'b' : 'w') : false;
-  }
+  function pseudoMoves(st) {
+    const white = st.turn === 'w';
+    const out = [];
 
-  simulateMove(b, cst, m) {
-    const nb = this.cloneBoard(b);
-    const ncst = { ...cst };
-    const piece = nb[m.fr][m.fc];
-    nb[m.tr][m.tc] = m.prom ? { c: piece.c, t: 'q' } : piece;
-    nb[m.fr][m.fc] = null;
-    if (m.castle === 'K') { nb[m.fr][5] = nb[m.fr][7]; nb[m.fr][7] = null; }
-    else if (m.castle === 'Q') { nb[m.fr][3] = nb[m.fr][0]; nb[m.fr][0] = null; }
-    if (piece.t === 'k') { ncst[piece.c + 'K'] = false; ncst[piece.c + 'Q'] = false; }
-    if (m.fr === 7 && m.fc === 0) ncst.wQ = false;
-    if (m.fr === 7 && m.fc === 7) ncst.wK = false;
-    if (m.fr === 0 && m.fc === 0) ncst.bQ = false;
-    if (m.fr === 0 && m.fc === 7) ncst.bK = false;
-    return { b: nb, cst: ncst };
-  }
+    for (let i = 0; i < 64; i += 1) {
+      const p = st.board[i];
+      if (!p || isW(p) !== white) continue;
+      const r = Math.floor(i / 8);
+      const c = i % 8;
+      const t = p.toLowerCase();
 
-  legalMoves(b = this.board, color = this.turn, cst = this.castling) {
-    const list = [];
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        if (b[r][c]?.c === color) {
-          for (const m of this.getPseudoMoves(b, r, c, cst)) {
-            const sim = this.simulateMove(b, cst, m);
-            if (!this.isInCheck(sim.b, color)) list.push(m);
+      if (t === 'p') {
+        const dir = white ? -1 : 1;
+        const startR = white ? 6 : 1;
+        const promoR = white ? 0 : 7;
+        const r1 = r + dir;
+
+        if (inBounds(r1, c) && !st.board[r1 * 8 + c]) {
+          const to1 = r1 * 8 + c;
+          if (r1 === promoR) {
+            for (const pr of ['q', 'r', 'b', 'n']) {
+              out.push({ from: i, to: to1, cap: false, promo: white ? pr.toUpperCase() : pr });
+            }
+          } else {
+            out.push({ from: i, to: to1, cap: false });
+            const r2 = r + dir * 2;
+            if (r === startR && !st.board[r2 * 8 + c]) {
+              out.push({ from: i, to: r2 * 8 + c, cap: false, doubleStep: true });
+            }
+          }
+        }
+
+        for (const m of rawAttacks(st, r, c)) {
+          const tr = Math.floor(m.to / 8);
+          if (tr === promoR) {
+            for (const pr of ['q', 'r', 'b', 'n']) {
+              out.push({ from: i, to: m.to, cap: true, promo: white ? pr.toUpperCase() : pr });
+            }
+          } else {
+            out.push(m);
+          }
+        }
+      } else {
+        for (const m of rawAttacks(st, r, c)) {
+          out.push(m);
+        }
+      }
+
+      if (t === 'k' && !inCheck(st, white)) {
+        const homeR = white ? 7 : 0;
+        const kSide = white ? 'K' : 'k';
+        const qSide = white ? 'Q' : 'q';
+        if (r === homeR && c === 4) {
+          if (
+            st.castling.includes(kSide) &&
+            !st.board[homeR * 8 + 5] &&
+            !st.board[homeR * 8 + 6] &&
+            st.board[homeR * 8 + 7] === (white ? 'R' : 'r') &&
+            !isAttacked(st, homeR * 8 + 5, !white) &&
+            !isAttacked(st, homeR * 8 + 6, !white)
+          ) {
+            out.push({ from: i, to: homeR * 8 + 6, cap: false, castle: 'K' });
+          }
+          if (
+            st.castling.includes(qSide) &&
+            !st.board[homeR * 8 + 3] &&
+            !st.board[homeR * 8 + 2] &&
+            !st.board[homeR * 8 + 1] &&
+            st.board[homeR * 8 + 0] === (white ? 'R' : 'r') &&
+            !isAttacked(st, homeR * 8 + 3, !white) &&
+            !isAttacked(st, homeR * 8 + 2, !white)
+          ) {
+            out.push({ from: i, to: homeR * 8 + 2, cap: false, castle: 'Q' });
           }
         }
       }
     }
-    return list;
+
+    return out;
   }
 
-  formatNotation(m, piece) {
+  function applyMove(st, m, promoOverride) {
+    const next = cloneState(st);
+    const piece = next.board[m.from];
+    const white = isW(piece);
+    const t = piece ? piece.toLowerCase() : '';
+
+    next.board[m.to] = promoOverride || m.promo || piece;
+    next.board[m.from] = null;
+
+    if (m.ep) {
+      const capSq = (white ? Math.floor(m.to / 8) + 1 : Math.floor(m.to / 8) - 1) * 8 + (m.to % 8);
+      next.board[capSq] = null;
+    }
+
+    if (m.castle) {
+      const homeR = white ? 7 : 0;
+      if (m.castle === 'K') {
+        next.board[homeR * 8 + 5] = next.board[homeR * 8 + 7];
+        next.board[homeR * 8 + 7] = null;
+      } else {
+        next.board[homeR * 8 + 3] = next.board[homeR * 8 + 0];
+        next.board[homeR * 8 + 0] = null;
+      }
+    }
+
+    let rights = next.castling.replace('-', '');
+    const removeRights = (chars) => {
+      for (const ch of chars) rights = rights.replace(ch, '');
+    };
+    if (piece === 'K') removeRights('KQ');
+    if (piece === 'k') removeRights('kq');
+    if (m.from === 63 || m.to === 63) removeRights('K');
+    if (m.from === 56 || m.to === 56) removeRights('Q');
+    if (m.from === 7 || m.to === 7) removeRights('k');
+    if (m.from === 0 || m.to === 0) removeRights('q');
+    next.castling = rights || '-';
+
+    if (t === 'p' && m.doubleStep) {
+      const midR = white ? Math.floor(m.from / 8) - 1 : Math.floor(m.from / 8) + 1;
+      next.ep = midR * 8 + (m.from % 8);
+    } else {
+      next.ep = -1;
+    }
+
+    next.halfmove = (t === 'p' || m.cap) ? 0 : next.halfmove + 1;
+    if (st.turn === 'b') next.fullmove += 1;
+    next.turn = st.turn === 'w' ? 'b' : 'w';
+    return next;
+  }
+
+  function legalMoves(st) {
+    const white = st.turn === 'w';
+    const res = [];
+    for (const m of pseudoMoves(st)) {
+      const after = applyMove(st, m);
+      if (!inCheck(after, white)) {
+        res.push(m);
+      }
+    }
+    return res;
+  }
+
+  function formatSan(st, m, afterSt) {
     if (m.castle === 'K') return 'O-O';
     if (m.castle === 'Q') return 'O-O-O';
-    const file = String.fromCharCode(97 + m.tc);
-    const rank = 8 - m.tr;
-    const pChar = piece.t === 'p' ? '' : piece.t.toUpperCase();
-    return `${pChar}${m.captured ? 'x' : ''}${file}${rank}${m.prom ? '=Q' : ''}`;
+    const p = st.board[m.from];
+    const t = p.toLowerCase();
+    const dest = toAlg(m.to);
+    const promoChar = (m.promo || '').toUpperCase();
+    const promoPart = promoChar ? '=' + promoChar : '';
+
+    if (t === 'p') {
+      const base = m.cap ? `${'abcdefgh'[m.from % 8]}x${dest}` : dest;
+      return base + promoPart;
+    }
+
+    const prefix = t.toUpperCase();
+    const capMark = m.cap ? 'x' : '';
+    return `${prefix}${capMark}${dest}${promoPart}`;
   }
 
-  makeMove(m) {
-    const piece = this.board[m.fr][m.fc];
-    this.history.push({ board: this.cloneBoard(this.board), castling: { ...this.castling }, turn: this.turn, pgn: [...this.pgn] });
-    this.pgn.push(this.formatNotation(m, piece));
-    const sim = this.simulateMove(this.board, this.castling, m);
-    this.board = sim.b;
-    this.castling = sim.cst;
-    this.turn = this.turn === 'w' ? 'b' : 'w';
-  }
-
-  undo() {
-    if (!this.history.length) return false;
-    const prev = this.history.pop();
-    this.board = prev.board; this.castling = prev.castling; this.turn = prev.turn; this.pgn = prev.pgn;
-    return true;
-  }
-
-  evaluate(b = this.board) {
+  function evalBoard(st) {
+    const wMap = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
     let score = 0;
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const p = b[r][c];
-        if (!p) continue;
-        const center = (3.5 - Math.abs(3.5 - c)) * 6 + (3.5 - Math.abs(3.5 - r)) * 4;
-        const val = PIECE_VALUES[p.t] + (p.t !== 'k' ? center : 0);
-        score += p.c === 'w' ? val : -val;
-      }
+    for (let i = 0; i < 64; i += 1) {
+      const p = st.board[i];
+      if (!p) continue;
+      const white = isW(p);
+      const v = wMap[p.toLowerCase()] || 0;
+      const r = Math.floor(i / 8);
+      const c = i % 8;
+      const centerBonus = ((3.5 - Math.abs(3.5 - r)) + (3.5 - Math.abs(3.5 - c))) * 3;
+      score += white ? (v + centerBonus) : -(v + centerBonus);
     }
-    return score;
+    return Math.round(score);
   }
 
-  minimax(b, cst, depth, alpha, beta, maximizing) {
-    const color = maximizing ? 'w' : 'b';
-    const moves = this.legalMoves(b, color, cst);
-    if (depth === 0 || moves.length === 0) {
-      if (moves.length === 0) return this.isInCheck(b, color) ? (maximizing ? -99999 : 99999) : 0;
-      return this.evaluate(b);
+  function minimax(st, depth, alpha, beta, isMax) {
+    const ms = legalMoves(st);
+    if (ms.length === 0) {
+      if (inCheck(st, st.turn === 'w')) {
+        return st.turn === 'w' ? -99999 - depth : 99999 + depth;
+      }
+      return 0;
     }
-    if (maximizing) {
-      let maxEval = -Infinity;
-      for (const m of moves) {
-        const sim = this.simulateMove(b, cst, m);
-        maxEval = Math.max(maxEval, this.minimax(sim.b, sim.cst, depth - 1, alpha, beta, false));
-        alpha = Math.max(alpha, maxEval);
+    if (depth === 0) {
+      return evalBoard(st);
+    }
+
+    if (isMax) {
+      let best = -Infinity;
+      for (const m of ms) {
+        const val = minimax(applyMove(st, m), depth - 1, alpha, beta, false);
+        best = Math.max(best, val);
+        alpha = Math.max(alpha, best);
         if (beta <= alpha) break;
       }
-      return maxEval;
-    } else {
-      let minEval = Infinity;
-      for (const m of moves) {
-        const sim = this.simulateMove(b, cst, m);
-        minEval = Math.min(minEval, this.minimax(sim.b, sim.cst, depth - 1, alpha, beta, true));
-        beta = Math.min(beta, minEval);
-        if (beta <= alpha) break;
-      }
-      return minEval;
+      return best;
     }
+
+    let best = Infinity;
+    for (const m of ms) {
+      const val = minimax(applyMove(st, m), depth - 1, alpha, beta, true);
+      best = Math.min(best, val);
+      beta = Math.min(beta, best);
+      if (beta <= alpha) break;
+    }
+    return best;
   }
 
-  getBestMove(depth = 2) {
-    const moves = this.legalMoves(this.board, this.turn, this.castling);
-    if (!moves.length) return null;
-    const maximizing = this.turn === 'w';
-    let bestMove = moves[0], bestVal = maximizing ? -Infinity : Infinity;
-    for (const m of moves) {
-      const sim = this.simulateMove(this.board, this.castling, m);
-      const val = this.minimax(sim.b, sim.cst, depth - 1, -Infinity, Infinity, !maximizing) + (Math.random() - 0.5) * 8;
-      if (maximizing ? val > bestVal : val < bestVal) { bestVal = val; bestMove = m; }
+  function pickBotMove(st, diff) {
+    const ms = legalMoves(st);
+    if (ms.length === 0) return null;
+
+    if (diff === 1) {
+      const caps = ms.filter((m) => m.cap);
+      if (caps.length > 0 && Math.random() < 0.45) {
+        return caps[Math.floor(Math.random() * caps.length)];
+      }
+      return ms[Math.floor(Math.random() * ms.length)];
+    }
+
+    const depth = diff === 2 ? 2 : 3;
+    const isMax = st.turn === 'w';
+    let bestMove = ms[0];
+    let bestVal = isMax ? -Infinity : Infinity;
+
+    for (const m of ms) {
+      const v = minimax(applyMove(st, m), depth - 1, -Infinity, Infinity, !isMax);
+      if (isMax ? v > bestVal : v < bestVal) {
+        bestVal = v;
+        bestMove = m;
+      }
     }
     return bestMove;
   }
-}
+
+  return {
+    START_FEN,
+    PUZZLES,
+    parseFen,
+    applyMove,
+    legalMoves,
+    inCheck,
+    findKing,
+    evalBoard,
+    pickBotMove,
+    formatSan,
+    toAlg
+  };
+})();
