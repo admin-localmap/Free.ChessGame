@@ -9,9 +9,9 @@ const ICONS = {
 };
 
 const PUZZLES = [
-  { fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', sol:, desc: 'White to move — Mate in 1!' },
-  { fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 1', sol:, desc: 'Scholar’s Mate — Find the winning move!' },
-  { fen: '4r1k1/5ppp/8/8/8/2B5/5PPP/4R1K1 w - - 0 1', sol:, desc: 'Back-Rank Tactics — White to move!' }
+  { fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', sol: '7,3,0,3', desc: 'White to move — Mate in 1!' },
+  { fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 1', sol: '4,7,1,5', desc: 'Scholar’s Mate — Find the winning move!' },
+  { fen: '4r1k1/5ppp/8/8/8/2B5/5PPP/4R1K1 w - - 0 1', sol: '7,4,0,4', desc: 'Back-Rank Tactics — White to move!' }
 ];
 
 let mode = 'play';
@@ -117,7 +117,7 @@ function handleSquareClick(r, c) {
   const move = validTargets.find(m => m.tr === r && m.tc === c);
   if (move) {
     if (mode === 'puzzle') {
-      const [fr, fc, tr, tc] = PUZZLES[puzzleIdx].sol;
+      const [fr, fc, tr, tc] = PUZZLES[puzzleIdx].sol.split(',').map(Number);
       if (move.fr === fr && move.fc === fc && move.tr === tr && move.tc === tc) {
         engine.makeMove(move);
         lastMove = move;
@@ -227,7 +227,7 @@ function loadNextPuzzle(keepIndex = false) {
 }
 
 function showPuzzleHint() {
-  const [fr, fc] = PUZZLES[puzzleIdx].sol;
+  const [fr, fc] = PUZZLES[puzzleIdx].sol.split(',').map(Number);
   selected = { r: fr, c: fc };
   validTargets = engine.legalMoves().filter(m => m.fr === fr && m.fc === fc);
   render();
